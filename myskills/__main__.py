@@ -1,4 +1,4 @@
 """Allow `python -m myskill`."""
-from myskill.cli import main
+from myskills.cli import main
 
 main()

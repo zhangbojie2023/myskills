@@ -1,5 +1,5 @@
 [project]
-name = "myskill"
+name = "myskills"
 version = "0.2.0"
 description = "AI Agent Skill manager — install once, share everywhere via ~/.myskills/"
 requires-python = ">=3.11"
@@ -10,7 +10,7 @@ dependencies = [
 ]
 
 [project.scripts]
-myskill = "myskill.cli:app"
+myskills = "myskills.cli:app"
 
 [tool.uv]
 package = true

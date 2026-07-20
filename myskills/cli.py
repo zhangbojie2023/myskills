@@ -11,8 +11,8 @@ from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
 
-from myskill import core
-from myskill.index import MYSKILL_DIR
+from myskills import core
+from myskills.index import MYSKILL_DIR
 
 app = typer.Typer(
     name="myskill",
@@ -111,7 +111,7 @@ def install(
 
     console.print(f"\n{_summary_line(result['installed'], result['skipped'], result['failed'])}")
     console.print(f"[dim]Skills directory: {MYSKILL_DIR}/[/]")
-    console.print("[dim]Tip: run [bold]myskill agents[/] to check agent linkage.[/]")
+    console.print("[dim]Tip: run [bold]myskills status[/] to check agent linkage.[/]")
 
 
 # ── list ─────────────────────────────────────────────────────────────────────
@@ -120,23 +120,38 @@ def install(
 def list_cmd():
     """List installed skills."""
     skills = core.list_skills()
-    if not skills:
+    orphans = core.find_orphans()
+
+    if not skills and not orphans["orphans"]:
         console.print("[dim]No skills installed.[/]")
         console.print(f"[dim]Directory: {MYSKILL_DIR}/[/]")
         return
 
-    console.print(f"\n[bold]{len(skills)} skill(s)[/] in {MYSKILL_DIR}/\n")
-    for name, info in sorted(skills.items()):
-        ver = info.get("version", "?")
-        desc = info.get("description", "")
-        installed = info.get("installed_at", "")[:10]
-        source = info.get("source", "")
-        console.print(Panel(
-            f"[bold cyan]{name}[/]  [dim]v{ver}  │  {installed}[/]\n"
-            f"{desc}\n"
-            f"[dim]source: {source}[/]",
-            expand=False,
-        ))
+    if skills:
+        console.print(f"\n[bold]{len(skills)} skill(s)[/] indexed in {MYSKILL_DIR}/\n")
+        for name, info in sorted(skills.items()):
+            ver = info.get("version", "?")
+            desc = info.get("description", "")
+            installed = info.get("installed_at", "")[:10]
+            source = info.get("source", "")
+            flagged = " [yellow](not on disk)[/]" if name in orphans["dangling"] else ""
+            file_exists = MYSKILL_DIR / name / "SKILL.md"
+            flagged = " [yellow](missing on disk)[/]" if not file_exists.exists() else ""
+            console.print(Panel(
+                f"[bold cyan]{name}[/]{flagged}  [dim]v{ver}  │  {installed}[/]\n"
+                f"{desc}\n"
+                f"[dim]source: {source}[/]",
+                expand=False,
+            ))
+
+    if orphans["orphans"]:
+        console.print(f"\n[yellow]{len(orphans['orphans'])} unindexed skill(s) on disk[/] (run [bold]myskills sync[/] to index):\n")
+        for name in orphans["orphans"]:
+            console.print(f"  [dim]•[/] {name}")
+    if orphans["dangling"]:
+        console.print(f"\n[red]{len(orphans['dangling'])} indexed but missing from disk[/]:\n")
+        for name in orphans["dangling"]:
+            console.print(f"  [dim]•[/] {name}")
 
 
 # ── info ─────────────────────────────────────────────────────────────────────
@@ -199,7 +214,7 @@ def search(query: Annotated[str, typer.Argument(help="Search query")]):
             console.print(f"    • {it['name']}  [dim]{it['path']}[/]")
         if len(items) > 3:
             console.print(f"    [dim]... and {len(items) - 3} more[/]")
-    console.print(f"\n[dim]To install: [bold]myskill install <owner/repo>[/][/]")
+    console.print(f"\n[dim]To install: [bold]myskills install <owner/repo>[/][/]")
 
 
 # ── update ───────────────────────────────────────────────────────────────────
@@ -220,6 +235,27 @@ def update(
             console.print(f"  [red]✗[/] {s['name']}: {s.get('error', 'unknown')}")
 
     console.print(f"\n{_summary_line(result['updated'], result['unchanged'], result['failed'])}")
+
+
+# ── sync ─────────────────────────────────────────────────────────────────────
+
+@app.command()
+def sync():
+    """Scan disk for unindexed skills and add them to the index."""
+    orphans = core.find_orphans()["orphans"]
+    if not orphans:
+        console.print("[dim]Index is in sync with disk — nothing to do.[/]")
+        return
+
+    console.print(f"Found [yellow]{len(orphans)}[/] unindexed skill(s) on disk:\n")
+    for name in orphans:
+        console.print(f"  [dim]•[/] {name}")
+    console.print()
+
+    result = core.sync_skills()
+    for s in result["skills"]:
+        console.print(f"  [green]✓[/] indexed: {s['name']} (v{s['version']})")
+    console.print(f"\n[green]{result['added']} skill(s) added to index.[/]")
 
 
 # ── setup ────────────────────────────────────────────────────────────────────
@@ -255,26 +291,26 @@ def status():
 def help_cmd():
     """Show usage examples and quick start."""
     console.print(Panel.fit(
-        "[bold]myskill[/] — AI Agent Skill manager\n"
+        "[bold]myskills[/] — AI Agent Skill manager\n"
         "install once, share everywhere via [cyan]~/.myskills/[/]\n",
         border_style="bold",
     ))
     console.print("[bold]Quick Start[/]\n")
-    console.print("  [bold cyan]myskill setup[/]          One-shot: detect agents & create linkages")
-    console.print("  [bold cyan]myskill status[/]         Check agent linkage status")
-    console.print("  [bold cyan]myskill install[/] <src>  Install skills from URL, repo, or domain\n")
+    console.print("  [bold cyan]myskills setup[/]          One-shot: detect agents & create linkages")
+    console.print("  [bold cyan]myskills status[/]         Check agent linkage status")
+    console.print("  [bold cyan]myskills install[/] <src>  Install skills from URL, repo, or domain\n")
     console.print("[bold]Source Formats[/]\n")
     console.print("  [dim]https://.../SKILL.md[/]    Direct URL")
     console.print("  [dim]owner/repo[/]              GitHub repository")
     console.print("  [dim]example.com[/]             Well-known discovery\n")
     console.print("[bold]Examples[/]\n")
-    console.print("  myskill install apifox.com")
-    console.print("  myskill install vercel-labs/agent-skills")
-    console.print("  myskill install https://example.com/skills/my-skill/SKILL.md")
-    console.print("  myskill list")
-    console.print("  myskill search docker")
-    console.print("  myskill update")
-    console.print("  myskill remove old-skill\n")
+    console.print("  myskills install apifox.com")
+    console.print("  myskills install vercel-labs/agent-skills")
+    console.print("  myskills install https://example.com/skills/my-skill/SKILL.md")
+    console.print("  myskills list")
+    console.print("  myskills search docker")
+    console.print("  myskills update")
+    console.print("  myskills remove old-skill\n")
     console.print("[bold]Storage[/]\n")
     console.print(f"  All skills live in [cyan]{MYSKILL_DIR}/[/]")
     console.print("  Agents reference via symlink or config — no duplication.\n")

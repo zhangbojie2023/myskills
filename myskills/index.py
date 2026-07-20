@@ -8,7 +8,7 @@ from typing import Any
 
 import yaml
 
-from myskill.utils import parse_frontmatter
+from myskills.utils import parse_frontmatter
 
 MYSKILL_DIR = Path.home() / ".myskills"
 INDEX_FILE = MYSKILL_DIR / ".index.yaml"

@@ -1,4 +1,7 @@
 # Build artifacts
-myskill.egg-info/
+*.egg-info/
 __pycache__/
 *.pyc
+
+# Project docs
+DEVELOPMENT_PLAN.md

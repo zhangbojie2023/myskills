@@ -8,8 +8,8 @@ from __future__ import annotations
 import shutil
 from pathlib import Path
 
-from myskill import adapters, fetch, index
-from myskill.utils import parse_frontmatter, sha256
+from myskills import adapters, fetch, index
+from myskills.utils import parse_frontmatter, sha256
 
 MYSKILL_DIR = Path.home() / ".myskills"
 
@@ -152,6 +152,49 @@ def setup_agents() -> list[dict]:
 
 def agent_status() -> list[dict]:
     return adapters.status_all()
+
+
+# ── Sync ─────────────────────────────────────────────────────────────────────
+
+def _scan_disk() -> set[str]:
+    """Return names of all SKILL.md-containing dirs on disk."""
+    if not MYSKILL_DIR.exists():
+        return set()
+    return {d.name for d in MYSKILL_DIR.iterdir()
+            if d.is_dir() and (d / "SKILL.md").exists()}
+
+
+def find_orphans() -> dict[str, list[str]]:
+    """Find skills on disk but missing from (orph) and in index but missing from disk (dangling)."""
+    indexed = set(index.load_skills().keys())
+    on_disk = _scan_disk()
+    return {"orphans": sorted(on_disk - indexed), "dangling": sorted(indexed - on_disk)}
+
+
+def sync_skills() -> dict:
+    """Scan disk and register any unindexed skills into .index.yaml."""
+    orphans = find_orphans()["orphans"]
+    result = {"added": 0, "skills": []}
+    for name in orphans:
+        sk_path = MYSKILL_DIR / name / "SKILL.md"
+        try:
+            content = sk_path.read_text()
+        except Exception:
+            continue
+        fm = parse_frontmatter(content)
+        index.save_skill(
+            name=name,
+            source_url=fm.get("source", f"file://{sk_path}"),
+            content=content,
+            description=fm.get("description", "(manually added)"),
+            version=fm.get("version", "unknown"),
+        )
+        result["added"] += 1
+        result["skills"].append({"name": name, "version": fm.get("version", "unknown")})
+    return result
+
+
+# ── Helpers ──────────────────────────────────────────────────────────────────
 
 
 def _name_from_url(url: str) -> str:
