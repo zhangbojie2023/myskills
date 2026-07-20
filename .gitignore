@@ -1,0 +1,4 @@
+# Build artifacts
+myskill.egg-info/
+__pycache__/
+*.pyc
