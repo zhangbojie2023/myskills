@@ -1,1 +1,1 @@
-"""myskill — install once, share everywhere."""
+"""myskills — install once, share everywhere."""
